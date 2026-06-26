@@ -62,6 +62,7 @@ import coil.compose.AsyncImage
 fun EditProfileScreen(
     viewModel: AuthViewModel,
     onBack: () -> Unit,
+    onResetOnboarding: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -71,6 +72,7 @@ fun EditProfileScreen(
     var displayName by remember { mutableStateOf(currentUser?.displayName ?: "") }
     var selectedImageUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var removeAvatar by remember { mutableStateOf(false) }
+    var hasLoadError by remember(currentUser?.photoUrl) { mutableStateOf(false) }
 
     val pickMediaLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -158,12 +160,16 @@ fun EditProfileScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
-                } else if (!currentUser?.photoUrl.isNullOrEmpty()) {
+                } else if (!currentUser?.photoUrl.isNullOrEmpty() && !hasLoadError) {
                     AsyncImage(
                         model = currentUser?.photoUrl,
                         contentDescription = "Current Profile Picture",
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Crop,
+                        onError = {
+                            hasLoadError = true
+                            android.widget.Toast.makeText(context, "Profile image could not be loaded. Please upload it again.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     )
                 } else {
                     val initial = (displayName.ifBlank { currentUser?.email ?: "" }).take(1).uppercase()
@@ -305,6 +311,26 @@ fun EditProfileScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Button(
+                    onClick = onResetOnboarding,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("reset_onboarding_btn"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White
+                    ),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+                    shape = RoundedCornerShape(16.dp),
+                    enabled = profileUiState !is ProfileUiState.Loading
+                ) {
+                    Text(
+                        text = "Reset Onboarding",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                }
+
                 Button(
                     onClick = {
                         viewModel.saveProfile(

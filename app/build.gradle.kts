@@ -62,10 +62,31 @@ android {
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
 val envFile = rootProject.file(".env")
-val sysGeminiKey = System.getenv("GEMINI_API_KEY")
-if (!sysGeminiKey.isNullOrEmpty() && (!envFile.exists() || envFile.readText().contains("MY_GEMINI_API_KEY"))) {
-    envFile.writeText("GEMINI_API_KEY=$sysGeminiKey\n")
+val sysGeminiKey = System.getenv("GEMINI_API_KEY") ?: ""
+val sysSearchKey = System.getenv("GOOGLE_SEARCH_API_KEY") ?: ""
+val sysSearchEngineId = System.getenv("GOOGLE_SEARCH_ENGINE_ID") ?: ""
+
+val envLines = if (envFile.exists()) envFile.readLines().toMutableList() else mutableListOf()
+
+fun updateOrAddKey(lines: MutableList<String>, key: String, value: String) {
+    if (value.isBlank()) return
+    val prefix = "$key="
+    val index = lines.indexOfFirst { it.trim().startsWith(prefix) }
+    if (index != -1) {
+        val currentVal = lines[index].substringAfter(prefix).trim()
+        if (currentVal.isEmpty() || currentVal == "MY_$key" || currentVal.contains("placeholder") || currentVal.contains("MY_")) {
+            lines[index] = "$key=$value"
+        }
+    } else {
+        lines.add("$key=$value")
+    }
 }
+
+updateOrAddKey(envLines, "GEMINI_API_KEY", sysGeminiKey)
+updateOrAddKey(envLines, "GOOGLE_SEARCH_API_KEY", sysSearchKey)
+updateOrAddKey(envLines, "GOOGLE_SEARCH_ENGINE_ID", sysSearchEngineId)
+
+envFile.writeText(envLines.joinToString("\n") + "\n")
 
 secrets {
   propertiesFileName = ".env"

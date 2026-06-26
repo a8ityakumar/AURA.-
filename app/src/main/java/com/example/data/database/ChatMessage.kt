@@ -15,7 +15,8 @@ data class ChatMessage(
     val role: String, // "user" or "model"
     val content: String,
     val timestamp: Long = System.currentTimeMillis(),
-    val sourcesJson: String? = null
+    val sourcesJson: String? = null,
+    val imagePath: String? = null
 ) {
     fun getSources(): List<SourceInfo> {
         if (sourcesJson.isNullOrBlank()) return emptyList()

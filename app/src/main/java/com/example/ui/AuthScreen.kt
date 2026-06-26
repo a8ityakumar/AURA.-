@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import com.example.ui.theme.pressFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -264,98 +266,106 @@ fun AuthScreen(
 
                 val fieldShape = RoundedCornerShape(16.dp)
 
-                // Input form fields
-                if (mode == AuthScreenMode.SIGNUP) {
-                    OutlinedTextField(
-                        value = displayName,
-                        onValueChange = { displayName = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_display_name"),
-                        label = { Text("Display Name") },
-                        placeholder = { Text("Your name (optional)") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Person,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.4f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        colors = auraTextFieldColors(),
-                        shape = fieldShape,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_email"),
-                    label = { Text("Email Address") },
-                    placeholder = { Text("email@example.com") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Email,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.4f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    colors = auraTextFieldColors(),
-                    shape = fieldShape,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = if (mode == AuthScreenMode.FORGOT_PASSWORD) ImeAction.Done else ImeAction.Next
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = { if (mode == AuthScreenMode.FORGOT_PASSWORD) focusManager.clearFocus() }
-                    )
-                )
-
-                if (mode != AuthScreenMode.FORGOT_PASSWORD) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_password"),
-                        label = { Text("Security Password") },
-                        placeholder = { Text("6 or more characters") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Lock,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.4f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        trailingIcon = {
-                            Text(
-                                text = if (passwordVisible) "Hide" else "Show",
-                                color = Color.White.copy(alpha = 0.4f),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                // Input form fields with smooth Crossfade transition
+                androidx.compose.animation.Crossfade(
+                    targetState = mode,
+                    animationSpec = androidx.compose.animation.core.tween(200),
+                    label = "auth_form_transition"
+                ) { currentMode ->
+                    Column {
+                        if (currentMode == AuthScreenMode.SIGNUP) {
+                            OutlinedTextField(
+                                value = displayName,
+                                onValueChange = { displayName = it },
                                 modifier = Modifier
-                                    .clickable { passwordVisible = !passwordVisible }
-                                    .padding(end = 12.dp)
+                                    .fillMaxWidth()
+                                    .testTag("input_display_name"),
+                                label = { Text("Display Name") },
+                                placeholder = { Text("Your name (optional)") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Person,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                },
+                                colors = auraTextFieldColors(),
+                                shape = fieldShape,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
                             )
-                        },
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        colors = auraTextFieldColors(),
-                        shape = fieldShape,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
-                    )
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = { email = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_email"),
+                            label = { Text("Email Address") },
+                            placeholder = { Text("email@example.com") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Email,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            colors = auraTextFieldColors(),
+                            shape = fieldShape,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
+                                imeAction = if (currentMode == AuthScreenMode.FORGOT_PASSWORD) ImeAction.Done else ImeAction.Next
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { if (currentMode == AuthScreenMode.FORGOT_PASSWORD) focusManager.clearFocus() }
+                            )
+                        )
+
+                        if (currentMode != AuthScreenMode.FORGOT_PASSWORD) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("input_password"),
+                                label = { Text("Security Password") },
+                                placeholder = { Text("6 or more characters") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Lock,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                },
+                                trailingIcon = {
+                                    Text(
+                                        text = if (passwordVisible) "Hide" else "Show",
+                                        color = Color.White.copy(alpha = 0.4f),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                        modifier = Modifier
+                                            .clickable { passwordVisible = !passwordVisible }
+                                            .padding(end = 12.dp)
+                                    )
+                                },
+                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                colors = auraTextFieldColors(),
+                                shape = fieldShape,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
+                            )
+                        }
+                    }
                 }
 
                 // Password Recovery trigger link
@@ -398,42 +408,40 @@ fun AuthScreen(
                         )
                     }
                 } else {
-                    Button(
-                        onClick = {
-                            focusManager.clearFocus()
-                            viewModel.clearError()
-                            successMessage = null
-                            when (mode) {
-                                AuthScreenMode.LOGIN -> viewModel.login(email, password)
-                                AuthScreenMode.SIGNUP -> viewModel.signUp(email, password, displayName)
-                                AuthScreenMode.FORGOT_PASSWORD -> {
-                                    viewModel.resetPassword(email) {
-                                        successMessage = "Password reset dispatch complete if account exists."
-                                    }
-                                }
-                            }
-                        },
+                    val actText = when (mode) {
+                        AuthScreenMode.LOGIN -> "Sign in"
+                        AuthScreenMode.SIGNUP -> "Create account"
+                        AuthScreenMode.FORGOT_PASSWORD -> "Reset password"
+                    }
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
+                            .pressFeedback {
+                                focusManager.clearFocus()
+                                viewModel.clearError()
+                                successMessage = null
+                                when (mode) {
+                                    AuthScreenMode.LOGIN -> viewModel.login(email, password)
+                                    AuthScreenMode.SIGNUP -> viewModel.signUp(email, password, displayName)
+                                    AuthScreenMode.FORGOT_PASSWORD -> {
+                                        viewModel.resetPassword(email) {
+                                            successMessage = "Password reset dispatch complete if account exists."
+                                        }
+                                    }
+                                }
+                            }
+                            .background(Color.White, RoundedCornerShape(16.dp))
                             .testTag("primary_auth_submit"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color.Black
-                        ),
-                        shape = RoundedCornerShape(16.dp)
+                        contentAlignment = Alignment.Center
                     ) {
-                        val actText = when (mode) {
-                            AuthScreenMode.LOGIN -> "Sign in"
-                            AuthScreenMode.SIGNUP -> "Create account"
-                            AuthScreenMode.FORGOT_PASSWORD -> "Reset password"
-                        }
                         Text(
                             text = actText,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.sp
-                            )
+                            ),
+                            color = Color.Black
                         )
                     }
                 }
@@ -527,37 +535,37 @@ fun AuthScreen(
                     Spacer(modifier = Modifier.height(28.dp))
 
                     // Continue with Google Secondary Button
-                    Button(
-                        onClick = {
-                            if (!inPreview) {
-                                focusManager.clearFocus()
-                                viewModel.clearError()
-                                successMessage = null
-                                scope.launch {
-                                    try {
-                                        googleSignInClient.signOut()
-                                    } catch (_: Exception) {}
-                                    val signInIntent = googleSignInClient.signInIntent
-                                    googleSignInLauncher.launch(signInIntent)
-                                }
-                            }
-                        },
-                        enabled = !inPreview,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
+                            .pressFeedback {
+                                if (!inPreview) {
+                                    focusManager.clearFocus()
+                                    viewModel.clearError()
+                                    successMessage = null
+                                    scope.launch {
+                                        try {
+                                            googleSignInClient.signOut()
+                                        } catch (_: Exception) {}
+                                        val signInIntent = googleSignInClient.signInIntent
+                                        googleSignInLauncher.launch(signInIntent)
+                                    }
+                                }
+                            }
+                            .background(
+                                color = if (inPreview) Color(0xFF101010).copy(alpha = 0.5f) else Color(0xFF101010),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .border(
+                                BorderStroke(
+                                    1.dp, 
+                                    if (inPreview) Color.White.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.08f)
+                                ),
+                                shape = RoundedCornerShape(16.dp)
+                            )
                             .testTag("google_auth_btn"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (inPreview) Color(0xFF101010).copy(alpha = 0.5f) else Color(0xFF101010),
-                            contentColor = if (inPreview) Color.White.copy(alpha = 0.4f) else Color.White,
-                            disabledContainerColor = Color(0xFF101010).copy(alpha = 0.3f),
-                            disabledContentColor = Color.White.copy(alpha = 0.3f)
-                        ),
-                        border = BorderStroke(
-                            1.dp, 
-                            if (inPreview) Color.White.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.08f)
-                        ),
-                        shape = RoundedCornerShape(16.dp)
+                        contentAlignment = Alignment.Center
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -577,7 +585,8 @@ fun AuthScreen(
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.sp
-                                )
+                                ),
+                                color = if (inPreview) Color.White.copy(alpha = 0.4f) else Color.White
                             )
                         }
                     }

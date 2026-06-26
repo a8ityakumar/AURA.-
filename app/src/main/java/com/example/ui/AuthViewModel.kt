@@ -68,6 +68,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             result.fold(
                 onSuccess = { user ->
                     _uiState.value = AuthUiState.Success(user)
+                    syncOnboardingToFirestore(user.uid)
                 },
                 onFailure = { error ->
                     _uiState.value = AuthUiState.Error(error.localizedMessage ?: "Login failed. Please check credentials.")
@@ -91,6 +92,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             result.fold(
                 onSuccess = { user ->
                     _uiState.value = AuthUiState.Success(user)
+                    syncOnboardingToFirestore(user.uid)
                 },
                 onFailure = { error ->
                     _uiState.value = AuthUiState.Error(error.localizedMessage ?: "Sign-up failed.")
@@ -106,6 +108,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             result.fold(
                 onSuccess = { user ->
                     _uiState.value = AuthUiState.Success(user)
+                    syncOnboardingToFirestore(user.uid)
                 },
                 onFailure = { error ->
                     Log.e("AuthViewModel", "Google Firebase authentication mapping failed: ", error)
@@ -163,68 +166,85 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _profileUiState.value = ProfileUiState.Loading
             try {
-                var finalPhotoUrl: String? = user.photoUrl
+                kotlinx.coroutines.withTimeout(15000) {
+                    val startTime = System.currentTimeMillis()
+                    var finalPhotoUrl: String? = user.photoUrl
 
-                if (removeAvatar) {
-                    finalPhotoUrl = null
-                } else if (imageUri != null) {
-                    val compressedFile = processAndCompressImage(context, imageUri)
-                    if (compressedFile == null) {
-                        _profileUiState.value = ProfileUiState.Error("Failed to process or compress selected image.")
-                        return@launch
-                    }
+                    if (removeAvatar) {
+                        finalPhotoUrl = null
+                    } else if (imageUri != null) {
+                        val compressedFile = processAndCompressImage(context, imageUri)
+                        if (compressedFile == null) {
+                            _profileUiState.value = ProfileUiState.Error("Failed to process or compress selected image.")
+                            return@withTimeout
+                        }
 
-                    if (isRealFirebase) {
-                        val storageRef = FirebaseStorage.getInstance().reference
-                            .child("users")
-                            .child(user.uid)
-                            .child("profile")
-                            .child("profile_picture.jpg")
+                        var firebaseUploadSuccessful = false
+                        if (isRealFirebase) {
+                            try {
+                                val storageRef = FirebaseStorage.getInstance().reference
+                                    .child("users")
+                                    .child(user.uid)
+                                    .child("profile")
+                                    .child("profile_picture.jpg")
 
-                        val uploadUri = Uri.fromFile(compressedFile)
-                        val uploadTask = storageRef.putFile(uploadUri)
+                                val uploadUri = Uri.fromFile(compressedFile)
+                                val uploadTask = storageRef.putFile(uploadUri)
 
-                        val downloadUrl = suspendCancellableCoroutine<String> { continuation ->
-                            uploadTask.addOnSuccessListener {
-                                storageRef.downloadUrl.addOnSuccessListener { url ->
-                                    continuation.resume(url.toString())
-                                }.addOnFailureListener { e ->
-                                    continuation.resumeWithException(e)
+                                val downloadUrl = suspendCancellableCoroutine<String> { continuation ->
+                                    uploadTask.addOnSuccessListener {
+                                        storageRef.downloadUrl.addOnSuccessListener { url ->
+                                            continuation.resume(url.toString())
+                                        }.addOnFailureListener { e ->
+                                            continuation.resumeWithException(e)
+                                        }
+                                    }.addOnFailureListener { e ->
+                                        continuation.resumeWithException(e)
+                                    }
                                 }
-                            }.addOnFailureListener { e ->
-                                continuation.resumeWithException(e)
+                                finalPhotoUrl = downloadUrl
+                                firebaseUploadSuccessful = true
+                            } catch (e: Exception) {
+                                Log.e("AuthViewModel", "Firebase Storage upload failed/not configured, falling back to local file storage: ", e)
                             }
                         }
-                        finalPhotoUrl = downloadUrl
-                    } else {
-                        val localFile = File(context.filesDir, "profile_${user.uid}.jpg")
-                        compressedFile.copyTo(localFile, overwrite = true)
-                        finalPhotoUrl = Uri.fromFile(localFile).toString()
-                    }
-                }
 
-                val updateResult = authService.updateProfile(displayName.trim(), finalPhotoUrl)
-                updateResult.fold(
-                    onSuccess = {
-                        _profileUiState.value = ProfileUiState.Success
-                        onSuccess()
-                    },
-                    onFailure = { error ->
-                        _profileUiState.value = ProfileUiState.Error(error.localizedMessage ?: "Failed to save profile.")
+                        if (!firebaseUploadSuccessful) {
+                            val localFile = File(context.filesDir, "profile_${user.uid}.jpg")
+                            compressedFile.copyTo(localFile, overwrite = true)
+                            finalPhotoUrl = Uri.fromFile(localFile).toString()
+                        }
                     }
-                )
+
+                    val updateResult = authService.updateProfile(displayName.trim(), finalPhotoUrl)
+                    updateResult.fold(
+                        onSuccess = {
+                            val duration = System.currentTimeMillis() - startTime
+                            Log.i("AURA_PERFORMANCE", "Profile save and Firebase profile write completed in ${duration}ms")
+                            _profileUiState.value = ProfileUiState.Success
+                            onSuccess()
+                        },
+                        onFailure = { error ->
+                            _profileUiState.value = ProfileUiState.Error("I couldn’t complete this request right now.")
+                        }
+                    )
+                }
+            } catch (te: kotlinx.coroutines.TimeoutCancellationException) {
+                Log.e("AuthViewModel", "Profile save operation timed out", te)
+                _profileUiState.value = ProfileUiState.Error("I’m taking longer than expected. Please try again.")
             } catch (e: Exception) {
                 Log.e("AuthViewModel", "Profile save exception: ", e)
-                _profileUiState.value = ProfileUiState.Error(e.localizedMessage ?: "Save failed due to an unexpected error.")
+                _profileUiState.value = ProfileUiState.Error("I couldn’t complete this request right now.")
             }
         }
     }
 
-    private fun processAndCompressImage(context: Context, uri: Uri): File? {
-        return try {
+    private suspend fun processAndCompressImage(context: Context, uri: Uri): File? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val startTime = System.currentTimeMillis()
+        try {
             val contentResolver = context.contentResolver
-            val inputStream = contentResolver.openInputStream(uri) ?: return null
-            val originalBitmap = BitmapFactory.decodeStream(inputStream) ?: return null
+            val inputStream = contentResolver.openInputStream(uri) ?: return@withContext null
+            val originalBitmap = BitmapFactory.decodeStream(inputStream) ?: return@withContext null
             inputStream.close()
 
             val width = originalBitmap.width
@@ -249,10 +269,61 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             if (squareBitmap != scaledBitmap) squareBitmap.recycle()
             scaledBitmap.recycle()
 
+            val duration = System.currentTimeMillis() - startTime
+            Log.i("AURA_PERFORMANCE", "Profile Image compression time: ${duration}ms for URI: $uri")
+
             tempFile
         } catch (e: Exception) {
             Log.e("AuthViewModel", "Process image error: ", e)
             null
+        }
+    }
+
+    fun syncOnboardingToFirestore(uid: String) {
+        try {
+            val context = getApplication<Application>().applicationContext
+            val sharedPrefs = context.getSharedPreferences("aura_onboarding_prefs", Context.MODE_PRIVATE)
+            val displayName = sharedPrefs.getString("displayName", "") ?: ""
+            val selectedUseCase = sharedPrefs.getString("selectedUseCase", "General use") ?: "General use"
+            val preferredAnswerStyle = sharedPrefs.getString("preferredAnswerStyle", "Balanced") ?: "Balanced"
+            val onboardingCompleted = sharedPrefs.getBoolean("onboardingCompleted", false)
+
+            val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+            
+            // Save to users/{uid}/profile/onboarding
+            val profileDoc = db.collection("users").document(uid).collection("profile").document("onboarding")
+            val data = hashMapOf(
+                "displayName" to displayName,
+                "selectedUseCase" to selectedUseCase,
+                "preferredAnswerStyle" to preferredAnswerStyle,
+                "onboardingCompleted" to onboardingCompleted,
+                "syncedAt" to System.currentTimeMillis()
+            )
+            profileDoc.set(data, com.google.firebase.firestore.SetOptions.merge())
+                .addOnSuccessListener {
+                    Log.d("AuthViewModel", "Onboarding synced to users/{uid}/profile/onboarding successfully.")
+                }
+                .addOnFailureListener { e ->
+                    Log.e("AuthViewModel", "Failed to sync onboarding to subcollection: ", e)
+                }
+
+            // Also save to users/{uid} in "profile" field
+            val userDoc = db.collection("users").document(uid)
+            val profileMap = hashMapOf(
+                "displayName" to displayName,
+                "selectedUseCase" to selectedUseCase,
+                "preferredAnswerStyle" to preferredAnswerStyle,
+                "onboardingCompleted" to onboardingCompleted
+            )
+            userDoc.update("profile", profileMap)
+                .addOnSuccessListener {
+                    Log.d("AuthViewModel", "Onboarding profile map updated on users/{uid} successfully.")
+                }
+                .addOnFailureListener { e ->
+                    userDoc.set(hashMapOf("profile" to profileMap), com.google.firebase.firestore.SetOptions.merge())
+                }
+        } catch (e: Exception) {
+            Log.e("AuthViewModel", "Firestore not initialized or accessible in current mode: ${e.localizedMessage}")
         }
     }
 }
